@@ -1,12 +1,23 @@
+""" Module: main
+    Description: Entry point for the Unified Order Tracking API.
 """
-Module: main
-Description: Entry point for the Unified Order Tracking API.
-"""
+import uuid
 
-from fastapi import FastAPI, Response, status, HTTPException, Query, Depends
-from tracking_api.models import OrderCreate,OrderResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi import FastAPI, Response, status, Query, Depends, Request
+from tracking_api.handlers import (
+    order_not_found_handler,
+    invalid_order_state_handler,
+    validation_exception_handler,
+    unexpected_exception_handler,
+    http_exception_handler
+)
+from fastapi.exceptions import RequestValidationError
+from tracking_api.models import OrderCreate, OrderResponse
 from tracking_api.repository import OrderRepository
 from tracking_api.deps import get_repository, verify_api_key
+from tracking_api.errors import OrderNotFound, InvalidOrderState
+
 
 app = FastAPI(
     title="Unified Order Tracking API",
@@ -15,12 +26,10 @@ app = FastAPI(
 )
 
 
-
 @app.get("/health")
 def health_check() -> dict[str, str]:
-    """
-    Check whether the API service is running.
-    """
+    """ Check whether the API service is running """
+
     return {
         "status": "ok",
         "version": "0.1.0"
@@ -30,13 +39,15 @@ def health_check() -> dict[str, str]:
 @app.post(
     "/v1/orders",
     response_model=OrderResponse,
-    status_code=status.HTTP_201_CREATED)
+    status_code=status.HTTP_201_CREATED
+)
 def create_order(
-    order:OrderCreate,
-    response:Response,repository: OrderRepository = Depends(get_repository),
+    order: OrderCreate,
+    response: Response,
+    repository: OrderRepository = Depends(get_repository),
     api_key: str = Depends(verify_api_key)
-)->OrderResponse:
-    """Create and store a new order """
+) -> OrderResponse:
+    """ Create and store a new order """
 
     order_data = order.model_dump()
     order_data["total"] = order.total
@@ -50,8 +61,6 @@ def create_order(
     return created_order
 
 
-
-
 @app.get(
     "/v1/orders/{order_id}",
     response_model=OrderResponse,
@@ -62,16 +71,9 @@ def get_order(
     repository: OrderRepository = Depends(get_repository),
     api_key: str = Depends(verify_api_key)
 ) -> OrderResponse:
-    """ Retrieve an order using its order ID. """
+    """ Retrieve an order using its order ID """
 
-    order = repository.get(order_id)
-    if order is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found"
-        )
-
-    return order
+    return repository.get(order_id)
 
 
 @app.get(
@@ -87,9 +89,10 @@ def get_orders(
     repository: OrderRepository = Depends(get_repository),
     api_key: str = Depends(verify_api_key)
 ) -> list[OrderResponse]:
-    """ Retrieve orders with optional status filtering and pagination. """
+    """ Retrieve orders with optional status filtering and pagination """
 
     orders = repository.list()
+
     if status_filter is not None:
         orders = [
             order for order in orders
@@ -99,6 +102,7 @@ def get_orders(
     total_count = len(orders)
 
     response.headers["X-Total-Count"] = str(total_count)
+
     return orders[offset:offset + limit]
 
 
@@ -111,22 +115,55 @@ def cancel_order(
     repository: OrderRepository = Depends(get_repository),
     api_key: str = Depends(verify_api_key)
 ) -> Response:
-    """Cancel an existing order."""
-
-    order = repository.get(order_id)
-
-    if order is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found"
-        )
-
-    if order["shipment_in_transit"]:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot cancel an order while shipment is in transit"
-        )
+    """ Cancel an existing order """
 
     repository.cancel(order_id)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+@app.middleware("http")
+async def add_request_id(request: Request, call_next):
+    """
+    Assign a unique request ID to every incoming request.
+    """
+
+    request_id = f"req-{uuid.uuid4().hex[:12]}"
+    request.state.request_id = request_id
+
+    response = await call_next(request)
+
+    response.headers["X-Request-ID"] = request_id
+
+    return response
+
+app.add_exception_handler(
+    OrderNotFound,
+    order_not_found_handler
+)
+
+app.add_exception_handler(
+    InvalidOrderState,
+    invalid_order_state_handler
+)
+
+app.add_exception_handler(
+    RequestValidationError,
+    validation_exception_handler
+)
+
+app.add_exception_handler(
+    StarletteHTTPException,
+    http_exception_handler
+)
+
+app.add_exception_handler(
+    Exception,
+    unexpected_exception_handler
+)
+
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(OrderNotFound, order_not_found_handler)
+app.add_exception_handler(InvalidOrderState, invalid_order_state_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(Exception, unexpected_exception_handler)

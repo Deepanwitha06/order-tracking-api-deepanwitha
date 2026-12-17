@@ -1,49 +1,61 @@
-"""   Module: repository
-      Description: In-memory storage and management of orders. """
+""" Module: repository
+    Description: In-memory storage and management of orders.
+"""
 
 from typing import Any
 
+from tracking_api.errors import OrderNotFound, InvalidOrderState
+
+
 class OrderRepository:
-    """ Manages order storage and retrieval"""
+    """ Manages order storage and retrieval """
 
     def __init__(self):
-        self.orders:dict[str,dict[str,Any]]={}
-        self.order_counter=1000
+        self.orders: dict[str, dict[str, Any]] = {}
+        self.order_counter = 1000
 
-    def create(self,order_data: dict[str,Any]) -> dict[str,Any]:
-        """ Store a new order and generate its order ID"""
+    def create(self, order_data: dict[str, Any]) -> dict[str, Any]:
+        """ Store a new order and generate its order ID """
 
-        self.order_counter+=1
-        order_id=f"ORD-{self.order_counter}"
+        self.order_counter += 1
+        order_id = f"ORD-{self.order_counter}"
 
-        order={
-            "order_id":order_id,
-            "status":"CREATED",
-            "shipment_in_transit":False,
+        order = {
+            "order_id": order_id,
+            "status": "CREATED",
+            "shipment_in_transit": False,
             **order_data
         }
 
-        self.orders[order_id]=order
+        self.orders[order_id] = order
         return order
 
-    def get(self,order_id:str)-> dict[str,Any] | None:
-        """ Retrive an order using its ID"""
-
-        return self.orders.get(order_id)
-
-    def list(self)->list[dict[str,Any]]:
-        """ Retrive all sorted orders"""
-
-        return list(self.orders.values())
-
-    def cancel(self, order_id: str) -> bool:
-        """Cancel an existing order."""
+    def get(self, order_id: str) -> dict[str, Any]:
+        """ Retrieve an order using its ID."""
 
         order = self.orders.get(order_id)
 
         if order is None:
-            return False
+            raise OrderNotFound(f"Order {order_id} not found")
+
+        return order
+
+    def list(self) -> list[dict[str, Any]]:
+        """ Retrieve all stored orders """
+
+        return list(self.orders.values())
+
+    def cancel(self, order_id: str) -> None:
+        """ Cancel an existing order if shipment is not in transit  """
+
+        order = self.orders.get(order_id)
+
+        if order is None:
+            raise OrderNotFound(f"Order {order_id} not found")
+
         if order["shipment_in_transit"]:
-            return False
+            raise InvalidOrderState(
+                f"Order {order_id} cannot be cancelled because shipment is in transit"
+            )
+
         order["status"] = "CANCELLED"
-        return True
