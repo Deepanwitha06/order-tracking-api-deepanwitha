@@ -1,0 +1,250 @@
+# Unified Order Tracking API
+
+## Project Overview
+
+The **Unified Order Tracking API** is a centralized REST API developed using Python and FastAPI to manage customer orders and track shipments across multiple courier services.
+
+The application provides APIs for order creation, retrieval, listing, cancellation, and shipment tracking. It follows REST API principles, uses Pydantic for request validation, and separates business logic from API endpoints through a repository-based architecture.
+
+This project is developed incrementally through multiple milestones, with each milestone introducing new functionality and concepts.
+
+## Technology Stack
+
+- **Programming Language:** Python
+- **Backend Framework:** FastAPI
+- **Data Validation:** Pydantic
+- **ASGI Server:** Uvicorn
+- **API Documentation:** Swagger UI / OpenAPI
+- **Version Control:** Git and GitHub
+- **Storage:** In-memory repository (initial implementation)
+
+---
+
+## Project Structure
+
+```text
+order-tracking-api-deepanwitha/
+│
+├── src/
+│   └── tracking_api/
+│       ├── __init__.py
+│       ├── main.py
+│       ├── models.py
+│       └── repository.py
+│
+├── fake_couriers/
+│
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── requirements-dev.txt
+└── README.md
+```
+
+*The project structure will expand as additional milestones are implemented.*
+
+---
+
+# Development Milestones
+
+## Milestone 1 – Minimal FastAPI Service
+
+### Objective
+Set up the initial FastAPI application and establish a working API service.
+
+### Implementation
+- Initialized the FastAPI application.
+- Configured the application title, description, and version.
+- Implemented a health-check endpoint.
+- Started the application using Uvicorn.
+- Explored automatic API documentation using Swagger UI and OpenAPI.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Checks API service availability |
+
+### Sample Response
+
+```json
+{
+  "status": "ok",
+  "version": "0.1.0"
+}
+```
+
+### Concepts Covered
+- FastAPI application initialization
+- API routing
+- HTTP methods
+- Uvicorn and ASGI
+- Health-check endpoints
+- Swagger UI
+- OpenAPI documentation
+
+---
+
+## Milestone 2 – Pydantic Models and Request Validation
+
+### Objective
+Implement structured request validation using Pydantic models to ensure that incoming order data satisfies the required field constraints and business rules.
+
+### Implementation
+- Created reusable Pydantic models for order data.
+- Implemented customer detail validation.
+- Added delivery address validation.
+- Implemented order item validation.
+- Validated phone numbers and PIN codes.
+- Added payment mode validation using Literal types.
+- Implemented order total calculation using Decimal.
+- Added conditional validation for COD and PREPAID payments.
+
+### Models Implemented
+
+| Model | Responsibility |
+|---|---|
+| `Address` | Validates delivery address details |
+| `OrderItem` | Validates product SKU, quantity, and unit price |
+| `OrderCreate` | Validates the complete order request |
+
+### Validation Rules
+
+**Customer details**
+- Customer name must contain at least 2 characters.
+- Maximum customer name length is 60 characters.
+- Phone number must be a valid 10-digit Indian mobile number.
+
+**Address**
+- Address line must contain at least 3 characters.
+- Maximum address line length is 120 characters.
+- PIN code must follow the six-digit Indian PIN code format.
+
+**Order items**
+- At least one item is required.
+- Quantity must be greater than zero and cannot exceed 20.
+- Unit price must be greater than zero.
+- Unit price supports up to two decimal places.
+
+**Payment validation**
+- Supported payment modes: `COD` and `PREPAID`.
+- COD requires a COD amount.
+- COD amount must match the calculated order total.
+- PREPAID orders must not include a COD amount.
+
+### Concepts Covered
+- Pydantic BaseModel
+- Field validation using `Field()`
+- Literal types
+- Decimal arithmetic
+- Model validators
+- Computed properties
+- Request body validation
+- HTTP 422 validation errors
+
+---
+
+## Milestone 3 – Order Management Endpoints
+
+### Objective
+Implement order creation, retrieval, listing, and cancellation using an in-memory repository while following REST API conventions.
+
+### Implementation
+
+**1. Create Order**
+
+`POST /v1/orders`
+
+- Accepts validated order details.
+- Generates a unique order ID.
+- Calculates the order total.
+- Stores the order in the in-memory repository.
+- Returns HTTP 201 Created.
+- Includes a Location response header pointing to the newly created order.
+
+**2. Retrieve Order by ID**
+
+`GET /v1/orders/{order_id}`
+
+- Retrieves an order using its unique order ID.
+- Returns HTTP 200 OK when the order exists.
+- Returns HTTP 404 Not Found when the order does not exist.
+
+**3. List Orders**
+
+`GET /v1/orders`
+
+- Retrieves all stored orders.
+- Supports filtering by order status.
+- Supports pagination using `limit` and `offset`.
+- Returns the total number of matching orders through the `X-Total-Count` response header.
+
+Example:
+
+`GET /v1/orders?status=CREATED&limit=10&offset=0`
+
+**4. Cancel Order**
+
+`DELETE /v1/orders/{order_id}`
+
+- Cancels an existing order.
+- Updates the order status to `CANCELLED`.
+- Returns HTTP 204 No Content on successful cancellation.
+- Returns HTTP 404 Not Found when the order does not exist.
+- Returns HTTP 409 Conflict when the shipment is in transit.
+
+### Models and Components
+
+| Component | Responsibility |
+|---|---|
+| `OrderResponse` | Defines the public order response |
+| `OrderRepository` | Manages in-memory order storage and operations |
+
+### Repository Methods
+
+| Method | Responsibility |
+|---|---|
+| `create()` | Generates an order ID and stores the order |
+| `get()` | Retrieves an order by ID |
+| `list()` | Returns all stored orders |
+| `cancel()` | Updates an order's status to CANCELLED |
+
+### Response Model
+
+The `OrderResponse` model controls which fields are exposed to API clients:
+
+- `order_id`
+- `status`
+- `total`
+
+Internal repository fields are excluded from API responses.
+
+### HTTP Status Codes
+
+| Status Code | Description |
+|---|---|
+| 200 | Successful retrieval |
+| 201 | Order created successfully |
+| 204 | Order cancelled successfully |
+| 404 | Order not found |
+| 409 | Conflict – shipment is in transit |
+| 422 | Request validation failed |
+
+### Concepts Covered
+- Repository pattern
+- In-memory data storage
+- REST API conventions
+- POST, GET, and DELETE methods
+- Path parameters
+- Query parameters
+- Filtering and pagination
+- Response models
+- HTTPException
+- HTTP status codes
+- Response headers
+- Idempotent operations
+
+### Current Storage Limitation
+
+Orders are currently stored in an in-memory Python dictionary. Therefore, all stored orders are lost when the application restarts. Persistent database storage can be introduced in a subsequent milestone.
+
