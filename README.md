@@ -248,3 +248,104 @@ Internal repository fields are excluded from API responses.
 
 Orders are currently stored in an in-memory Python dictionary. Therefore, all stored orders are lost when the application restarts. Persistent database storage can be introduced in a subsequent milestone.
 
+
+## M4 — Settings, Dependency Injection and API Key Security
+
+### Overview
+
+M4 introduces centralized application configuration, dependency injection, and API key authentication to the Unified Order Tracking API.
+
+The goal is to protect order-management endpoints and separate application configuration and shared dependencies from endpoint logic.
+
+### Features Implemented
+
+#### 1. Environment-Based Configuration
+
+Implemented application settings using `pydantic-settings`.
+
+The application reads the following configuration values from environment variables:
+
+| Variable | Description | Example |
+|---|---|---|
+| `API_KEYS` | List of valid API keys | `["key-123"]` |
+| `COURIER_TIMEOUT_SECONDS` | Courier request timeout in seconds | `5` |
+| `WEBHOOK_SECRET` | Secret reserved for webhook signature validation | `dev-webhook-secret` |
+
+Configuration is maintained in:
+
+- `src/tracking_api/config.py`
+- `.env.example`
+
+Actual credentials and secrets are stored locally in `.env`, which must not be committed to Git.
+
+#### 2. Dependency Injection
+
+Implemented FastAPI dependencies in `src/tracking_api/deps.py`.
+
+**Repository dependency**
+
+The `get_repository()` function provides access to the shared `OrderRepository` instance.
+
+**API key dependency**
+
+The `verify_api_key()` function validates the API key supplied through the `X-API-Key` request header.
+
+This keeps authentication logic separate from individual endpoint implementations.
+
+#### 3. API Key Authentication
+
+All `/v1` order-management endpoints require a valid `X-API-Key` header.
+
+| Endpoint | Authentication |
+|---|---|
+| `POST /v1/orders` | Required |
+| `GET /v1/orders` | Required |
+| `GET /v1/orders/{order_id}` | Required |
+| `DELETE /v1/orders/{order_id}` | Required |
+| `GET /health` | Not required |
+
+Missing or invalid API keys return `401 Unauthorized`.
+
+### Configuration Example
+
+Local `.env` file:
+
+```env
+API_KEYS=["key-123"]
+COURIER_TIMEOUT_SECONDS=5
+WEBHOOK_SECRET=dev-webhook-secret
+```
+
+The committed `.env.example` contains placeholder values only.
+
+### Dependencies Added
+
+- `pydantic-settings` — reads and validates environment-based application settings.
+- `python-dotenv` — enables loading configuration from the `.env` file.
+
+### Manual Verification
+
+The following authentication scenarios were checked:
+
+| Scenario | Expected HTTP Status |
+|---|---:|
+| Request without API key | 401 Unauthorized |
+| Request with an incorrect API key | 401 Unauthorized |
+| Request with a valid API key | 200 OK |
+
+The valid-key request to `GET /v1/orders` returns the order list.
+
+### Concepts Learned
+
+- Environment variables and application configuration
+- Pydantic Settings
+- FastAPI dependency injection using `Depends`
+- Request header validation using `Header`
+- API key authentication
+- HTTP 401 Unauthorized
+- Separation of concerns
+- Keeping secrets outside version control
+
+### M4 Outcome
+
+The API now uses centralized configuration and reusable dependencies. All order-management endpoints are protected by API key authentication, while the health-check endpoint remains publicly accessible.

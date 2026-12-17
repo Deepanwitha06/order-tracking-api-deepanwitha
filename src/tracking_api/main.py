@@ -3,9 +3,10 @@ Module: main
 Description: Entry point for the Unified Order Tracking API.
 """
 
-from fastapi import FastAPI, Response, status,  HTTPException, Query
+from fastapi import FastAPI, Response, status, HTTPException, Query, Depends
 from tracking_api.models import OrderCreate,OrderResponse
 from tracking_api.repository import OrderRepository
+from tracking_api.deps import get_repository, verify_api_key
 
 app = FastAPI(
     title="Unified Order Tracking API",
@@ -13,7 +14,6 @@ app = FastAPI(
     version="0.1.0"
 )
 
-order_repository=OrderRepository()
 
 
 @app.get("/health")
@@ -26,18 +26,6 @@ def health_check() -> dict[str, str]:
         "version": "0.1.0"
     }
 
-""" M2
-@app.post("/v1/orders")
-def validate_ordeer(order:OrderCreate)->dict[str,str|int]:
-    Accept an order only after successful pydantic validation
-
-    return{
-        "message": "Order payload is valid",
-        "customer_name":order.customer_name,
-        "item_count":len(order.items),
-        "total":str(order.total)
-    }"""
-
 
 @app.post(
     "/v1/orders",
@@ -45,14 +33,15 @@ def validate_ordeer(order:OrderCreate)->dict[str,str|int]:
     status_code=status.HTTP_201_CREATED)
 def create_order(
     order:OrderCreate,
-    response:Response
+    response:Response,repository: OrderRepository = Depends(get_repository),
+    api_key: str = Depends(verify_api_key)
 )->OrderResponse:
     """Create and store a new order """
 
     order_data = order.model_dump()
     order_data["total"] = order.total
 
-    created_order = order_repository.create(order_data)
+    created_order = repository.create(order_data)
 
     response.headers["Location"] = (
         f"/v1/orders/{created_order['order_id']}"
@@ -68,10 +57,14 @@ def create_order(
     response_model=OrderResponse,
     status_code=status.HTTP_200_OK
 )
-def get_order(order_id: str) -> OrderResponse:
+def get_order(
+    order_id: str,
+    repository: OrderRepository = Depends(get_repository),
+    api_key: str = Depends(verify_api_key)
+) -> OrderResponse:
     """ Retrieve an order using its order ID. """
 
-    order = order_repository.get(order_id)
+    order = repository.get(order_id)
     if order is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -90,11 +83,13 @@ def get_orders(
     response: Response,
     status_filter: str | None = Query(default=None, alias="status"),
     limit: int = Query(default=10, gt=0, le=100),
-    offset: int = Query(default=0, ge=0)
+    offset: int = Query(default=0, ge=0),
+    repository: OrderRepository = Depends(get_repository),
+    api_key: str = Depends(verify_api_key)
 ) -> list[OrderResponse]:
     """ Retrieve orders with optional status filtering and pagination. """
 
-    orders = order_repository.list()
+    orders = repository.list()
     if status_filter is not None:
         orders = [
             order for order in orders
@@ -111,10 +106,14 @@ def get_orders(
     "/v1/orders/{order_id}",
     status_code=status.HTTP_204_NO_CONTENT
 )
-def cancel_order(order_id: str) -> Response:
+def cancel_order(
+    order_id: str,
+    repository: OrderRepository = Depends(get_repository),
+    api_key: str = Depends(verify_api_key)
+) -> Response:
     """Cancel an existing order."""
 
-    order = order_repository.get(order_id)
+    order = repository.get(order_id)
 
     if order is None:
         raise HTTPException(
@@ -128,6 +127,6 @@ def cancel_order(order_id: str) -> Response:
             detail="Cannot cancel an order while shipment is in transit"
         )
 
-    order_repository.cancel(order_id)
+    repository.cancel(order_id)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
