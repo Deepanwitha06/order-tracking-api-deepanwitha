@@ -56,3 +56,10 @@ class OrderCreate(BaseModel):
             raise ValueError("COD amount must be absent for PREPAID orders")
 
         return self
+
+class OrderResponse(BaseModel):
+    """ Defines the public response returned for an order"""
+
+    order_id: str
+    status: Literal["CREATED", "CANCELLED"]
+    total: Decimal
