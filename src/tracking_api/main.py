@@ -4,6 +4,7 @@ Description: Entry point for the Unified Order Tracking API.
 """
 
 from fastapi import FastAPI
+from tracking_api.models import OrderCreate
 
 app = FastAPI(
     title="Unified Order Tracking API",
@@ -20,4 +21,15 @@ def health_check() -> dict[str, str]:
     return {
         "status": "ok",
         "version": "0.1.0"
+    }
+
+@app.post("/v1/orders")
+def validate_ordeer(order:OrderCreate)->dict[str,str|int]:
+    """ Accept an order only after successful pydantic validation"""
+
+    return{
+        "message": "Order payload is valid",
+        "customer_name":order.customer_name,
+        "item_count":len(order.items),
+        "total":str(order.total)
     }
