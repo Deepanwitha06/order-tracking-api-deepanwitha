@@ -349,3 +349,60 @@ The valid-key request to `GET /v1/orders` returns the order list.
 ### M4 Outcome
 
 The API now uses centralized configuration and reusable dependencies. All order-management endpoints are protected by API key authentication, while the health-check endpoint remains publicly accessible.
+
+
+## M5 – Centralized Error Handling
+
+### Objective
+Implement a consistent error response format across the API, including domain errors, request validation errors, HTTP exceptions, and unexpected server errors.
+
+### Implementation
+
+- Created custom domain exceptions:
+  - `OrderNotFound` – raised when an order does not exist.
+  - `InvalidOrderState` – raised when an operation is not allowed for the current order state.
+- Updated `OrderRepository` to raise domain exceptions instead of returning failure flags.
+- Created centralized exception handlers in `handlers.py`.
+- Registered exception handlers in `main.py`.
+- Added request ID middleware to generate a unique ID for every incoming request.
+- Added standardized JSON responses for HTTP and validation errors.
+- Added server-side logging for unexpected exceptions without exposing internal error details to API clients.
+
+### Standard Error Response
+
+```json
+{
+  "error": {
+    "code": "ORDER_NOT_FOUND",
+    "message": "Order ORD-9999 not found",
+    "request_id": "req-..."
+  }
+}
+```
+
+### Error Handling
+
+| HTTP Status | Error Code | Description |
+|---|---|---|
+| 401 | UNAUTHORIZED | Missing or invalid API key |
+| 404 | ORDER_NOT_FOUND | Requested order does not exist |
+| 409 | INVALID_ORDER_STATE | Operation conflicts with the order's current state |
+| 422 | VALIDATION_ERROR | Request data failed validation |
+| 500 | INTERNAL | Unexpected server-side error |
+
+### Files Added or Updated
+
+- `src/tracking_api/errors.py`
+- `src/tracking_api/handlers.py`
+- `src/tracking_api/repository.py`
+- `src/tracking_api/main.py`
+
+### Industry Practice Learned
+
+Centralized exception handling creates predictable API contracts, improves debugging through request IDs, and prevents internal server details from being exposed to clients.
+
+### Verification
+
+- API server startup checked.
+- Manual error-response checks were performed for selected error scenarios.
+- Unexpected server error testing was skipped.
