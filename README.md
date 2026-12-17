@@ -406,3 +406,40 @@ Centralized exception handling creates predictable API contracts, improves debug
 - API server startup checked.
 - Manual error-response checks were performed for selected error scenarios.
 - Unexpected server error testing was skipped.
+
+## M6 – Async Courier Fan-Out
+
+### Objective
+Fetch tracking information from multiple courier partners concurrently using asynchronous HTTP requests.
+
+### Implementation
+- Added `httpx` for asynchronous HTTP communication.
+- Created a shared `httpx.AsyncClient` using FastAPI lifespan.
+- Configured a 2-second timeout for courier requests.
+- Added `asyncio.Semaphore` to control concurrent courier requests.
+- Used `asyncio.gather()` with `return_exceptions=True` to fetch courier responses concurrently.
+- Added support for partial results when one or more courier requests fail.
+- Added `X-Partial-Result: true` response header when courier results are incomplete.
+- Added `GET /v1/orders/{order_id}/tracking`.
+
+### Courier Partners
+- SwiftKart
+- BluePost
+- DashLine
+
+### Files Added/Updated
+- `src/tracking_api/courier_client.py`
+- `src/tracking_api/main.py`
+- `requirements-dev.txt`
+
+### Industry Practices
+- Asynchronous I/O
+- Shared HTTP client lifecycle management
+- Request timeouts
+- Concurrency control
+- Graceful degradation and partial responses
+
+### Verification
+- Confirmed the FastAPI application starts with the shared HTTP client lifespan.
+- Confirmed the tracking endpoint is registered in Swagger.
+- Courier response verification is pending implementation of the fake courier server in M7.

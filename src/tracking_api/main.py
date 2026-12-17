@@ -2,6 +2,10 @@
     Description: Entry point for the Unified Order Tracking API.
 """
 import uuid
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi import FastAPI, Response, status, Query, Depends, Request
@@ -17,12 +21,29 @@ from tracking_api.models import OrderCreate, OrderResponse
 from tracking_api.repository import OrderRepository
 from tracking_api.deps import get_repository, verify_api_key
 from tracking_api.errors import OrderNotFound, InvalidOrderState
+from tracking_api.courier_client import fetch_all_couriers, COURIER_URLS
 
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Manage the shared asynchronous HTTP client.
+    """
+
+    app.state.http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(2.0)
+    )
+
+    yield
+
+    await app.state.http_client.aclose()
 
 app = FastAPI(
     title="Unified Order Tracking API",
     description="A centralized API for tracking orders across multiple couriers.",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan
 )
 
 
@@ -167,3 +188,48 @@ app.add_exception_handler(InvalidOrderState, invalid_order_state_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unexpected_exception_handler)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Manage the shared HTTP client lifecycle.
+    """
+
+    app.state.http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(2.0)
+    )
+
+    yield
+
+    await app.state.http_client.aclose()
+
+@app.get("/v1/orders/{order_id}/tracking")
+async def get_order_tracking(
+    order_id: str,
+    request: Request,
+    response: Response,
+    repository: OrderRepository = Depends(get_repository),
+    api_key: str = Depends(verify_api_key)
+) -> dict:
+    """
+    Fetch tracking information from all courier partners concurrently.
+    """
+
+    # Confirm that the order exists.
+    repository.get(order_id)
+
+    # Reuse the shared HTTP client created during application startup.
+    client = request.app.state.http_client
+
+    # Fetch tracking information from all couriers concurrently.
+    tracking_data = await fetch_all_couriers(
+        client,
+        order_id,
+        COURIER_URLS
+    )
+
+    # Indicate when one or more courier requests failed.
+    if tracking_data["partial"]:
+        response.headers["X-Partial-Result"] = "true"
+
+    return tracking_data
