@@ -1,21 +1,21 @@
-""" Module: repository
-    Description: In-memory storage and management of orders.
+"""Module: repository
+Description: In-memory storage and management of orders.
 """
 
 from typing import Any
 
-from tracking_api.errors import OrderNotFound, InvalidOrderState
+from tracking_api.errors import InvalidOrderState, OrderNotFound
 
 
 class OrderRepository:
-    """ Manages order storage and retrieval """
+    """Manages order storage and retrieval"""
 
     def __init__(self):
         self.orders: dict[str, dict[str, Any]] = {}
         self.order_counter = 1000
 
     def create(self, order_data: dict[str, Any]) -> dict[str, Any]:
-        """ Store a new order and generate its order ID """
+        """Store a new order and generate its order ID"""
 
         self.order_counter += 1
         order_id = f"ORD-{self.order_counter}"
@@ -24,14 +24,14 @@ class OrderRepository:
             "order_id": order_id,
             "status": "CREATED",
             "shipment_in_transit": False,
-            **order_data
+            **order_data,
         }
 
         self.orders[order_id] = order
         return order
 
     def get(self, order_id: str) -> dict[str, Any]:
-        """ Retrieve an order using its ID."""
+        """Retrieve an order using its ID."""
 
         order = self.orders.get(order_id)
 
@@ -41,12 +41,12 @@ class OrderRepository:
         return order
 
     def list(self) -> list[dict[str, Any]]:
-        """ Retrieve all stored orders """
+        """Retrieve all stored orders"""
 
         return list(self.orders.values())
 
     def cancel(self, order_id: str) -> None:
-        """ Cancel an existing order if shipment is not in transit  """
+        """Cancel an existing order if shipment is not in transit"""
 
         order = self.orders.get(order_id)
 
