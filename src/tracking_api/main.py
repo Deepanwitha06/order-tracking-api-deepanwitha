@@ -3,12 +3,14 @@
 """
 import uuid
 from contextlib import asynccontextmanager
-
+from tracking_api.config import settings
 import httpx
 from fastapi import FastAPI
-
+from fastapi import BackgroundTasks
+from tracking_api.models import WebhookEvent
+from tracking_api.webhooks import verify_webhook_signature
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from fastapi import FastAPI, Response, status, Query, Depends, Request
+from fastapi import FastAPI, Response, status, Query, Depends, Request, Header
 from tracking_api.handlers import (
     order_not_found_handler,
     invalid_order_state_handler,
@@ -80,6 +82,23 @@ def create_order(
     )
 
     return created_order
+
+@app.post("/v1/orders/{order_id}/shipments")
+def register_shipment(
+    order_id: str,
+    awb: str = Query(..., min_length=1),
+    repository: OrderRepository = Depends(get_repository)
+):
+    """Register a courier AWB number for an order."""
+
+    repository.register_awb(order_id, awb)
+
+    return {
+        "order_id": order_id,
+        "awb": awb,
+        "message": "Shipment registered successfully"
+    }
+
 
 
 @app.get(
@@ -233,3 +252,40 @@ async def get_order_tracking(
         response.headers["X-Partial-Result"] = "true"
 
     return tracking_data
+
+
+@app.post("/v1/webhooks/courier", status_code=status.HTTP_202_ACCEPTED)
+async def courier_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    event: WebhookEvent,
+    x_signature: str | None = Header(default=None, alias="X-Signature"),
+    repository: OrderRepository = Depends(get_repository)
+):
+    """Accept and process authenticated courier webhook events."""
+
+    raw_body = await request.body()
+
+    if not verify_webhook_signature(
+        raw_body,
+        x_signature,
+        settings.WEBHOOK_SECRET
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing webhook signature"
+        )
+
+    if not repository.register_webhook_event(event.event_id):
+        return {
+            "accepted": True,
+            "duplicate": True
+        }
+
+    background_tasks.add_task(
+        repository.update_shipment_status,
+        event.awb,
+        event.status
+    )
+
+    return {"accepted": True}

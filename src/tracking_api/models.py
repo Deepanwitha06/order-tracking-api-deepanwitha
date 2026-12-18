@@ -5,6 +5,7 @@ Description: Pydantic models for order request validation.
 
 from decimal import Decimal
 from typing import Literal
+from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -63,3 +64,16 @@ class OrderResponse(BaseModel):
     order_id: str
     status: Literal["CREATED", "CANCELLED"]
     total: Decimal
+
+
+class WebhookEvent(BaseModel):
+    """Represents and validates an incoming courier webhook event."""
+
+    event_id: str = Field(min_length=1)
+    awb: str = Field(min_length=1)
+    status: Literal[
+        "IN_TRANSIT",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED"
+    ]
+    occurred_at: datetime

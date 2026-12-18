@@ -495,3 +495,83 @@ The following are the observed local benchmark results:
 - `uvicorn`
 - `requests`
 - `httpx`
+
+## M8 — Signed Webhooks and Background Processing
+
+### Objective
+Implement secure courier webhook processing with HMAC-SHA256 signature verification, duplicate event detection, and background shipment status updates.
+
+### Features Implemented
+
+1. **Webhook Signature Verification**
+   - Uses HMAC-SHA256 to verify incoming courier webhook requests.
+   - Uses the `WEBHOOK_SECRET` environment variable.
+   - Compares signatures securely using `hmac.compare_digest()`.
+   - Rejects missing or invalid signatures with HTTP 401.
+
+2. **Webhook Payload Validation**
+   - Added the `WebhookEvent` Pydantic model.
+   - Validates event ID, AWB number, shipment status, and occurrence timestamp.
+   - Invalid payloads return HTTP 422.
+
+3. **Duplicate Event Detection**
+   - Stores processed event IDs in the shared repository.
+   - Prevents duplicate webhook events from being scheduled again.
+   - Returns HTTP 202 with `"duplicate": true` for repeated events.
+
+4. **Background Processing**
+   - Uses FastAPI `BackgroundTasks`.
+   - Updates shipment status using the courier AWB number.
+   - Returns HTTP 202 Accepted without waiting for background processing.
+
+5. **Shipment Registration**
+   - Added `POST /v1/orders/{order_id}/shipments`.
+   - Associates an AWB number with an order for webhook lookup.
+
+### API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/v1/orders/{order_id}/shipments` | Register shipment AWB |
+| POST | `/v1/webhooks/courier` | Receive courier webhook |
+
+### Sample Webhook Payload
+
+```json
+{
+  "event_id": "evt-501",
+  "awb": "FS123456789",
+  "status": "DELIVERED",
+  "occurred_at": "2026-11-23T14:20:00Z"
+}
+```
+
+### Expected Responses
+
+| Scenario | HTTP Status | Result |
+|---|---:|---|
+| Valid webhook | 202 | Event accepted |
+| Duplicate event | 202 | Duplicate identified |
+| Invalid signature | 401 | Unauthorized |
+| Invalid payload | 422 | Validation error |
+
+### Files Added / Updated
+
+- `src/tracking_api/models.py`
+- `src/tracking_api/repository.py`
+- `src/tracking_api/webhooks.py`
+- `src/tracking_api/main.py`
+- `.env.example`
+- `README.md`
+
+### Verification
+
+- Python compilation completed successfully.
+- FastAPI server startup verified.
+- Valid signed webhook returned HTTP 202.
+- Duplicate event detection was implemented.
+- Final order status verification remains pending because the in-memory repository was reset during a server restart.
+
+### Key Learning
+
+This milestone demonstrates webhook security, HMAC authentication, idempotent event handling, Pydantic validation, and asynchronous background processing using FastAPI.
