@@ -495,3 +495,128 @@ The following are the observed local benchmark results:
 - `uvicorn`
 - `requests`
 - `httpx`
+
+
+## M10 – Request IDs, Logging and Containerization
+
+### 1. Request ID Middleware
+
+Implemented custom request context middleware to improve request tracing.
+
+Features:
+- Reads the `X-Request-ID` header from incoming requests.
+- Generates a unique request ID when the client does not provide one.
+- Uses Python `contextvars` to maintain request-specific context.
+- Adds the request ID to application log records.
+- Returns the request ID in the `X-Request-ID` response header.
+- Measures request processing time.
+
+### 2. Response Headers
+
+Every response includes:
+
+| Header | Description |
+|---|---|
+| `X-Request-ID` | Unique identifier for tracing a request |
+| `X-Process-Time-ms` | Request processing time in milliseconds |
+
+Example:
+
+```http
+X-Request-ID: req-a358ee93
+X-Process-Time-ms: 2.15
+```
+
+### 3. Error Response Tracking
+
+Request IDs are also included in error response bodies.
+
+Example:
+
+```json
+{
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "Invalid or missing API key",
+    "request_id": "error-test-123"
+  }
+}
+```
+
+### 4. Health and Readiness Endpoints
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Checks whether the API service is running |
+| `GET /ready` | Checks whether the application is ready to serve requests |
+
+Test using:
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/health
+curl.exe -i http://127.0.0.1:8000/ready
+```
+
+### 5. Docker Containerization
+
+Created a Dockerfile to containerize the FastAPI application.
+
+Docker implementation:
+- Uses the official Python 3.12 slim image.
+- Installs application dependencies.
+- Copies the application source code.
+- Runs the application using Uvicorn.
+- Uses a non-root `appuser` for improved container security.
+- Exposes port `8000`.
+
+#### Build Docker Image
+
+```powershell
+docker build -t order-tracking-api .
+```
+
+#### Run Docker Container
+
+```powershell
+docker run --rm -p 8000:8000 --env-file .env order-tracking-api
+```
+
+#### Test Container Health
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/health
+```
+
+#### Test Container Readiness
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/ready
+```
+
+### 6. Docker Ignore Configuration
+
+Added `.dockerignore` to exclude unnecessary files and sensitive configuration from the Docker build context.
+
+Excluded:
+- Virtual environments
+- Python cache files
+- Test cache directories
+- Git metadata
+- `.env` files
+- IDE configuration files
+
+### 7. M10 Verification
+
+Successfully verified:
+
+- Custom request ID propagation.
+- Automatic request ID generation.
+- Request ID in error response bodies.
+- Request processing time response header.
+- Request ID logging.
+- `/health` endpoint.
+- `/ready` endpoint.
+- Successful Docker image build.
+- Successful Docker container startup.
+- HTTP 200 response from `/health` running inside Docker.
+- Non-root Docker execution configured through `USER appuser`.
