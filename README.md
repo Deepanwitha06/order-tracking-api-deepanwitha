@@ -443,3 +443,55 @@ Fetch tracking information from multiple courier partners concurrently using asy
 - Confirmed the FastAPI application starts with the shared HTTP client lifespan.
 - Confirmed the tracking endpoint is registered in Swagger.
 - Courier response verification is pending implementation of the fake courier server in M7.
+
+
+### M7 — Fake Courier Server and the Blocking Trap
+
+**Objective:** Simulate courier partner APIs and compare synchronous, threaded, and native asynchronous HTTP calls to understand how blocking operations affect FastAPI's event loop.
+
+#### Implementation
+
+- Created a fake FastAPI courier server in `fake_couriers/app.py`.
+- Simulated three courier partners:
+  - SwiftKart
+  - BluePost
+  - DashLine
+- Added configurable courier response delay using `COURIER_DELAY_SECONDS`.
+- Added configurable failure probability using `COURIER_FAILURE_RATE`.
+- Created `fake_couriers/blocking_demo.py` with three approaches:
+  - `/demo/sync` — synchronous `requests` calls inside an asynchronous route.
+  - `/demo/thread` — synchronous calls moved to `asyncio.to_thread`.
+  - `/demo/async` — concurrent requests using `httpx.AsyncClient`.
+- Created `fake_couriers/benchmark.py` to send 20 concurrent tracking requests and measure `/health` endpoint latency.
+
+#### Benchmark Results
+
+The following are the observed local benchmark results:
+
+| Approach | Health endpoint p95 | Successful requests |
+|---|---:|---:|
+| Synchronous `requests` | 13,250.67 ms | 20/20 |
+| `asyncio.to_thread` | 50.30 ms | 20/20 |
+| Native `httpx.AsyncClient` | 10,015.65 ms | 19/20 |
+
+**Observation:** Moving synchronous calls to a worker thread significantly improved health endpoint responsiveness. The native async benchmark produced an unexpectedly high latency in this run, despite the individual async endpoint working successfully. This result should be treated as an unresolved benchmark limitation rather than evidence that native async HTTP is inherently slower.
+
+#### Key Learning
+
+- Blocking operations inside `async def` can block the event loop.
+- `asyncio.to_thread` can move blocking I/O to a worker thread.
+- `httpx.AsyncClient` supports non-blocking asynchronous HTTP requests.
+- Benchmark results depend on server configuration, concurrency, and machine resources.
+
+#### Files Added
+
+- `fake_couriers/app.py`
+- `fake_couriers/blocking_demo.py`
+- `fake_couriers/benchmark.py`
+
+#### Dependencies
+
+- `fastapi`
+- `uvicorn`
+- `requests`
+- `httpx`
