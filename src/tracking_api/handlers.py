@@ -1,19 +1,17 @@
-
 """
 Module: handlers
 Description: Centralized exception handlers for the API.
 """
 
 import logging
-import uuid
 
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi import Request
-from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from tracking_api.errors import OrderNotFound, InvalidOrderState
-
+from tracking_api.errors import InvalidOrderState, OrderNotFound
+from tracking_api.request_context import request_id_context
 
 logger = logging.getLogger(__name__)
 
@@ -23,13 +21,10 @@ def get_request_id(request: Request) -> str:
     Retrieve the request ID assigned to the current request.
     """
 
-    return getattr(request.state, "request_id", "unknown")
+    return request_id_context.get()
 
 
-async def order_not_found_handler(
-    request: Request,
-    exc: OrderNotFound
-) -> JSONResponse:
+async def order_not_found_handler(request: Request, exc: OrderNotFound) -> JSONResponse:
     """
     Handle missing order errors.
     """
@@ -40,15 +35,14 @@ async def order_not_found_handler(
             "error": {
                 "code": "ORDER_NOT_FOUND",
                 "message": str(exc),
-                "request_id": get_request_id(request)
+                "request_id": get_request_id(request),
             }
-        }
+        },
     )
 
 
 async def invalid_order_state_handler(
-    request: Request,
-    exc: InvalidOrderState
+    request: Request, exc: InvalidOrderState
 ) -> JSONResponse:
     """
     Handle invalid order state errors.
@@ -60,25 +54,21 @@ async def invalid_order_state_handler(
             "error": {
                 "code": "INVALID_ORDER_STATE",
                 "message": str(exc),
-                "request_id": get_request_id(request)
+                "request_id": get_request_id(request),
             }
-        }
+        },
     )
 
 
 async def validation_exception_handler(
-    request: Request,
-    exc: RequestValidationError
+    request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     """
     Handle request validation errors.
     """
 
     details = [
-        {
-            "field": ".".join(str(part) for part in error["loc"]),
-            "issue": error["msg"]
-        }
+        {"field": ".".join(str(part) for part in error["loc"]), "issue": error["msg"]}
         for error in exc.errors()
     ]
 
@@ -89,15 +79,14 @@ async def validation_exception_handler(
                 "code": "VALIDATION_ERROR",
                 "message": "Request validation failed",
                 "details": details,
-                "request_id": get_request_id(request)
+                "request_id": get_request_id(request),
             }
-        }
+        },
     )
 
 
 async def unexpected_exception_handler(
-    request: Request,
-    exc: Exception
+    request: Request, exc: Exception
 ) -> JSONResponse:
     """
     Handle unexpected server errors without exposing internal details.
@@ -105,10 +94,7 @@ async def unexpected_exception_handler(
 
     request_id = get_request_id(request)
 
-    logger.exception(
-        "Unexpected error occurred. Request ID: %s",
-        request_id
-    )
+    logger.exception("Unexpected error occurred. Request ID: %s", request_id)
 
     return JSONResponse(
         status_code=500,
@@ -116,15 +102,14 @@ async def unexpected_exception_handler(
             "error": {
                 "code": "INTERNAL",
                 "message": "Internal server error",
-                "request_id": request_id
+                "request_id": request_id,
             }
-        }
+        },
     )
 
 
 async def http_exception_handler(
-    request: Request,
-    exc: StarletteHTTPException
+    request: Request, exc: StarletteHTTPException
 ) -> JSONResponse:
     """
     Handle HTTP exceptions using the standard error response format.
@@ -134,16 +119,12 @@ async def http_exception_handler(
         401: "UNAUTHORIZED",
         403: "FORBIDDEN",
         404: "NOT_FOUND",
-        405: "METHOD_NOT_ALLOWED"
+        405: "METHOD_NOT_ALLOWED",
     }
 
     code = error_codes.get(exc.status_code, "HTTP_ERROR")
 
-    message = (
-        str(exc.detail)
-        if isinstance(exc.detail, str)
-        else "Request failed"
-    )
+    message = str(exc.detail) if isinstance(exc.detail, str) else "Request failed"
 
     return JSONResponse(
         status_code=exc.status_code,
@@ -151,7 +132,7 @@ async def http_exception_handler(
             "error": {
                 "code": code,
                 "message": message,
-                "request_id": get_request_id(request)
+                "request_id": get_request_id(request),
             }
-        }
+        },
     )
